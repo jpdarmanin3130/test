@@ -1,5 +1,7 @@
 work/
+work2/
 __pycache__/
 *.pyc
 out/stems/
 out/stems_mp3/
+out2/

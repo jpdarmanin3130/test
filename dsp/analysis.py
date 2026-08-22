@@ -203,3 +203,37 @@ def best_phase(t_env, env, bpm, subdiv=2):
         if s > best:
             best, bo = s, off
     return bo
+
+
+def fit_grid(notes, t_env, env, bpm_min=60.0, bpm_max=170.0, step=0.1,
+             min_dur=0.10, prefer_bpm=100.0, prefer_width=0.6):
+    """Tempo y fase por estadistica circular sobre los ataques de nota.
+
+    Para cada tempo candidato, la fase optima es el angulo medio de los
+    ataques tomados modulo el periodo, y la fuerza del tempo es la longitud
+    de ese vector medio. Es exacto y cuesta O(candidatos x ataques), frente a
+    la busqueda por fuerza bruta sobre rejillas completas.
+    """
+    ons = np.array([n['t0'] for n in notes if n['dur'] >= min_dur])
+    if len(ons) < 4:
+        return prefer_bpm, 0.0, 0.0
+    w = np.array([n['dur'] * n['energy'] for n in notes if n['dur'] >= min_dur])
+    w = w / w.sum()
+    hop = t_env[1] - t_env[0] if len(t_env) > 1 else 0.005
+    best = (-1.0, prefer_bpm, 0.0)
+    for bpm in np.arange(bpm_min, bpm_max + step, step):
+        per = 60.0 / bpm
+        z = np.sum(w * np.exp(1j * 2 * np.pi * (ons % per) / per))
+        ph = (np.angle(z) / (2 * np.pi)) * per
+        if ph < 0:
+            ph += per
+        strength = float(np.abs(z))
+        # el pulso tambien tiene que caer donde hay energia de ataque
+        grid = np.arange(ph, ons[-1] + per, per)
+        gi = np.clip((grid / hop).astype(int), 0, len(env) - 1)
+        pulse = min(float(env[gi].mean()) / (env.mean() + 1e-9), 3.0) / 3.0
+        prior = np.exp(-0.5 * (np.log(bpm / prefer_bpm) / prefer_width) ** 2)
+        sc = (strength * 0.6 + pulse * 0.4) * prior
+        if sc > best[0]:
+            best = (sc, float(bpm), float(ph))
+    return best[1], best[2], best[0]

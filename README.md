@@ -35,14 +35,42 @@ python3 qc.py out/voz_gospel.wav entrada.wav
 7. **Mezcla y master** — EQ y dinamica por canal, envios de reverb, compresion
    de pegamento, saturacion y limitador con lookahead.
 
+## Limite honesto de este repositorio
+
+**El coro sintetico no funciona y no se ha logrado que funcione.** Todo lo que
+hay aqui se verifico por medicion, y las medidas salen bien: la afinacion pasa
+de 25.8 a 9.3 cents, los tonos del acorde estan donde deben con las notas
+ajenas 21 dB por debajo, el pico real cae en -1.0 dBTP. Ninguna de esas metricas
+dice si el resultado suena bien, y al escucharlo no suena bien.
+
+Las razones son del enfoque, no del ajuste de parametros:
+
+- Dieciocho voces derivadas de una sola voz son dieciocho copias de la misma
+  persona cantando las mismas palabras en el mismo instante. Por mucho detune,
+  vibrato, scoop y retardo que se les aplique, el oido lo lee como chorus, no
+  como personas.
+- Convertir voz masculina en femenina moviendo formantes +24 % tiene un techo
+  bajo: suena a hombre acelerado. Es un limite conocido de la tecnica.
+- La fuente es un audio de mensajeria ya procesado, mono y con techo en
+  7.5 kHz. Apilar capas sinteticas encima multiplica los artefactos que ya trae.
+
+Lo que si da resultados fiables es la parte que no inventa timbres: afinacion,
+palmas y pisadas sintetizadas, reverb, mezcla y mastering. Para un coro de
+verdad hacen falta voces reales grabadas.
+
 ## Decisiones de arreglo
 
-**Intervalos perfectos en el coro.** El analisis no encontro una escala
-diatonica clara: ninguna supera el 70 % de cobertura de energia y las tres
-clases mas fuertes (G#, G, A) son vecinas cromaticas. Sobre una melodia asi,
-armonizar por terceras produce choques. El coro se construye con octavas,
-cuartas y quintas (bajo -12, baritono -5, tenor 0, contralto +5 y +7,
-soprano +12): suena enorme y no choca con ninguna nota.
+**Armonizacion por acordes cuando hay tonalidad clara** (`dsp/harmony.py`).
+Cada nota del solista recibe un acorde del tono que la contiene, elegido por el
+papel de esa nota dentro del acorde, las notas comunes con el acorde anterior,
+el reposo y la fatiga (un acorde muy usado pierde peso). Despues cada parte
+recibe la nota del acorde mas cercana a su registro y a lo que acababa de
+cantar, sin unisonos exactos entre partes.
+
+**Intervalos perfectos cuando no la hay.** Si ninguna escala supera el 70 % de
+cobertura de energia y las clases mas fuertes son vecinas cromaticas,
+armonizar por terceras produce choques. En ese caso el coro se construye solo
+con octavas, cuartas y quintas.
 
 **Formantes por registro.** PSOLA conserva los formantes al transponer, lo que
 haria que la soprano sonara como el mismo cuerpo cantando agudo. Cada parte
@@ -93,13 +121,25 @@ resultado seria notablemente mejor.
 ## Estructura
 
 ```
-render.py          pipeline completo y mezcla
+render.py          pipeline completo -> premezcla con margen + stems
+master.py          cadena de mastering y entrega multiformato
 qc.py              control de calidad medido sobre la salida
 dsp/core.py        filtros, dinamica, saturacion, utilidades
-dsp/analysis.py    YIN, notas, tonalidad, onsets, tempo
+dsp/analysis.py    YIN, notas, tonalidad, onsets, rejilla ritmica
 dsp/psola.py       marcas de pitch, afinacion y transposicion
-dsp/choir.py       reparto SATB y automatizacion del coro
-dsp/claps.py       sintesis de palmas y rejilla de contratiempo
+dsp/formant.py     formantes independientes del tono, aire de respiracion
+dsp/harmony.py     acordes diatonicos y conduccion de voces
+dsp/choir.py       reparto SATB mixto, vibrato, scoop, automatizacion
+dsp/claps.py       palmas, pisadas y patron gospel
 dsp/reverb.py      IRs sinteticas y conviolucion
-out/               mezcla final y stems
+dsp/loudness.py    medicion ITU-R BS.1770-4 (LUFS, LRA, dBTP)
+dsp/mastering.py   multibanda, ancho por bandas, limitador de pico real
 ```
+
+## Medicion de sonoridad
+
+`dsp/loudness.py` implementa BS.1770-4 de verdad: filtro K, bloques de 400 ms
+con 75 % de solape, puerta absoluta a -70 LUFS y relativa a -10 LU, mas LRA y
+pico real sobremuestreado. Calibrado contra las referencias del estandar: un
+tono de 1 kHz a -20 dBFS en estereo mide -19.99 LUFS, el mismo tono solo en el
+canal izquierdo mide -23.00 LUFS.

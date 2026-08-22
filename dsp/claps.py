@@ -89,3 +89,76 @@ def render_claps(sr, times, dur, seed=7, humanize_ms=9.0, ghost_prob=0.35,
             core.add_at(out[:, 0], g[:, 0] * 0.26, gp)
             core.add_at(out[:, 1], g[:, 1] * 0.26, gp)
     return out
+
+
+def stomp(sr, seed=0, decay=0.10, size=1.0):
+    """Pisada: golpe grave y corto de un pie contra el suelo."""
+    rng = np.random.default_rng(seed)
+    n = int(sr * (decay * 5 + 0.05))
+    t = np.arange(n) / sr
+    noise = rng.normal(0.0, 1.0, n)
+    f = rng.uniform(58.0, 95.0) / size
+    # cuerpo: seno grave con caida de tono, como una membrana golpeada
+    sweep = f * (1.0 + 1.3 * np.exp(-t / 0.020))
+    body = np.sin(2 * np.pi * np.cumsum(sweep) / sr) * np.exp(-t / (decay * rng.uniform(0.8, 1.2)))
+    knock = core.bandpass(noise, 180.0, 1400.0, sr, order=2) * np.exp(-t / 0.012)
+    dust = core.bandpass(noise, 2000.0, 7000.0, sr, order=2) * np.exp(-t / 0.006)
+    y = body * 1.0 + knock * 0.45 + dust * 0.15
+    y[: int(sr * 0.001)] *= np.linspace(0, 1, int(sr * 0.001))
+    return y / (np.max(np.abs(y)) + 1e-9)
+
+
+def groove(sr, bpm, phase, dur, seed=7, beats_per_bar=4, energy=1.0,
+           build_bars=2.0, humanize_ms=11.0):
+    """Patron completo de palmas y pisadas al estilo gospel.
+
+    Pisada en 1 y 3, palma en 2 y 4, corcheas fantasma entre medias, y
+    remates de semicorchea al final de cada cuatro compases. La densidad
+    entra progresivamente durante los primeros compases para que el tema
+    arranque y no aparezca todo de golpe.
+    """
+    rng = np.random.default_rng(seed)
+    beat = 60.0 / bpm
+    bar = beat * beats_per_bar
+    n = int(sr * dur) + sr
+    claps_buf = np.zeros((n, 2))
+    stomp_buf = np.zeros((n, 2))
+
+    variants = [crowd_clap(sr, n_hands=int(rng.integers(10, 16)),
+                           seed=int(rng.integers(1, 9999)),
+                           tightness=float(rng.uniform(0.85, 1.3))) for _ in range(8)]
+    stomps = [stomp(sr, seed=int(rng.integers(1, 9999)),
+                    size=float(rng.uniform(0.9, 1.15))) for _ in range(4)]
+
+    def place(buf, snd, t, lvl):
+        if t < 0 or t >= dur:
+            return
+        j = rng.normal(0.0, humanize_ms / 1000.0 / 2.5)
+        p = int((t + j) * sr)
+        core.add_at(buf[:, 0], snd[:, 0] * lvl if snd.ndim > 1 else snd * lvl * 0.71, p)
+        core.add_at(buf[:, 1], snd[:, 1] * lvl if snd.ndim > 1 else snd * lvl * 0.71, p)
+
+    b = phase
+    bar_i = 0
+    while b < dur + bar:
+        ramp = np.clip(bar_i / max(build_bars, 0.01), 0.35, 1.0) * energy
+        for beat_i in range(beats_per_bar):
+            t = b + beat_i * beat
+            if beat_i % 2 == 0:                       # 1 y 3: pisada
+                place(stomp_buf, stomps[int(rng.integers(0, len(stomps)))], t,
+                      (1.0 if beat_i == 0 else 0.8) * ramp)
+            else:                                     # 2 y 4: palma
+                place(claps_buf, variants[int(rng.integers(0, len(variants)))], t,
+                      (1.0 if beat_i == 1 else 0.94) * ramp)
+            # corcheas fantasma: el motor que da el ritmo
+            if ramp > 0.6 and rng.random() < 0.72:
+                place(claps_buf, variants[int(rng.integers(0, len(variants)))],
+                      t + beat * 0.5, 0.30 * ramp * float(rng.uniform(0.8, 1.2)))
+        # remate de semicorcheas cada cuatro compases
+        if bar_i > 0 and (bar_i + 1) % 4 == 0 and ramp > 0.8:
+            for k in (2.0, 2.25, 2.5, 2.75):
+                place(claps_buf, variants[int(rng.integers(0, len(variants)))],
+                      b + 3 * beat + (k - 2.0) * beat, 0.55 * ramp)
+        b += bar
+        bar_i += 1
+    return claps_buf, stomp_buf
