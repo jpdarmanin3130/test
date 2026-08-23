@@ -37,7 +37,7 @@
                 android:layout_height="wrap_content"
                 android:padding="14dp"
                 android:textSize="13sp"
-                android:text="Esta app SOLO LEE el estado del sistema. No cambia ningun ajuste, no se conecta a internet y no envia nada a ninguna parte.\n\nAndroid no permite que una app de terceros toque la configuracion de Android Auto, los perfiles Bluetooth ni el audio de otra app. Lo que si puede hacer es medir y decirte con certeza cual es la causa." />
+                android:text="Esta app SOLO LEE el estado del sistema. No cambia ningun ajuste, no se conecta a internet y no envia nada a ninguna parte.\n\nAndroid no permite que una app de terceros toque la configuracion de Android Auto, los perfiles Bluetooth ni el audio de otra app. Por eso ningun APK puede arreglar esto solo.\n\nLo que si hace: identificar la causa exacta y llevarte, paso a paso y con un boton por pantalla, hasta dejarla arreglada. Tu das el ultimo toque." />
         </com.google.android.material.card.MaterialCardView>
 
         <com.google.android.material.card.MaterialCardView

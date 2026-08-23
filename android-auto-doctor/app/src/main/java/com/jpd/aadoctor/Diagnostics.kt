@@ -19,10 +19,26 @@ import java.util.Locale
 
 enum class Level { OK, INFO, WARN, PROBLEM }
 
+/** Pantalla de ajustes a la que lleva el boton de un hallazgo. */
+enum class FixAction {
+    NONE,
+    OPEN_YTM_DETAILS,
+    OPEN_YTM_STORE,
+    OPEN_AA_DETAILS,
+    OPEN_AA_APP,
+    OPEN_BLUETOOTH,
+    OPEN_SOUND_SETTINGS,
+    OPEN_BATTERY_OPTIMIZATION
+}
+
 data class Finding(
     val title: String,
     val detail: String,
-    val level: Level
+    val level: Level,
+    /** Pasos concretos, en orden, para dejarlo arreglado. */
+    val fix: String? = null,
+    val action: FixAction = FixAction.NONE,
+    val actionLabel: String? = null
 )
 
 /**
@@ -96,7 +112,14 @@ object Diagnostics {
                     "secundario. Android Auto solo ve las apps del perfil principal, asi que " +
                     "mientras siga ahi el icono nunca va a aparecer en el auto.\n\n" +
                     "Solucion: instala YouTube Music en el perfil normal, fuera de Carpeta Segura.",
-                Level.PROBLEM
+                Level.PROBLEM,
+                fix = "1. Abre Carpeta Segura y comprueba si YouTube Music esta ahi dentro.\n" +
+                    "2. Si esta, desinstalala de Carpeta Segura.\n" +
+                    "3. Instalala desde Play Store en el perfil normal.\n" +
+                    "4. Abrela una vez e inicia sesion.\n" +
+                    "5. Reconecta el auto y vuelve a ejecutar este diagnostico.",
+                action = FixAction.OPEN_YTM_STORE,
+                actionLabel = "Abrir YouTube Music en Play Store"
             )
             return f
         }
@@ -110,7 +133,12 @@ object Diagnostics {
                 "La app esta deshabilitada a nivel de sistema. Una app deshabilitada nunca " +
                     "aparece en Android Auto.\n\n" +
                     "Solucion: Ajustes -> Aplicaciones -> YouTube Music -> Activar.",
-                Level.PROBLEM
+                Level.PROBLEM,
+                fix = "1. Pulsa el boton de abajo para abrir su ficha.\n" +
+                    "2. Pulsa 'Activar'.\n" +
+                    "3. Reconecta el auto y vuelve a ejecutar el diagnostico.",
+                action = FixAction.OPEN_YTM_DETAILS,
+                actionLabel = "Abrir ficha de YouTube Music"
             )
         }
 
@@ -121,9 +149,18 @@ object Diagnostics {
                 "Servicio de medios: REGISTRADO",
                 "YouTube Music expone correctamente MediaBrowserService.\n\n" +
                     "Esto significa que Android Auto SI es capaz de verla. Por lo tanto el icono " +
-                    "ausente no es culpa de la app: es configuracion. Mira abajo el estado de la " +
-                    "bateria, y revisa el checkbox en 'Personalizar el lanzador de aplicaciones'.",
-                Level.OK
+                    "ausente no es culpa de la app: es configuracion.",
+                Level.OK,
+                fix = "Aplica estos pasos en orden y reconecta el auto despues de cada uno:\n\n" +
+                    "1. Ajustes de Android Auto -> 'Personalizar el lanzador de aplicaciones'. " +
+                    "Marca YouTube Music y arrastrala arriba del todo.\n" +
+                    "2. Si ya estaba marcada: borra los datos de Android Auto. Ficha de Android " +
+                    "Auto -> Almacenamiento -> Borrar datos. Esto fuerza un reescaneo completo de " +
+                    "las apps de medios y arregla una lista de lanzador corrupta o desactualizada. " +
+                    "Tendras que volver a aceptar los permisos la primera vez que conectes.\n" +
+                    "3. Revisa el aviso de bateria de mas abajo si aparece.",
+                action = FixAction.OPEN_AA_DETAILS,
+                actionLabel = "Abrir ficha de Android Auto"
             )
         } else {
             f += Finding(
@@ -135,7 +172,14 @@ object Diagnostics {
                     "Esto pasa con builds modificadas (ReVanced, 'Premium' de terceros) o con una " +
                     "instalacion corrupta.\n\n" +
                     "Solucion: desinstala esta version e instala YouTube Music oficial desde Play Store.",
-                Level.PROBLEM
+                Level.PROBLEM,
+                fix = "1. Desinstala la version actual de YouTube Music.\n" +
+                    "2. Instala la oficial desde Play Store (boton de abajo).\n" +
+                    "3. Abrela e inicia sesion.\n" +
+                    "4. Reconecta el auto y vuelve a ejecutar el diagnostico: esta tarjeta debe " +
+                    "pasar a REGISTRADO.",
+                action = FixAction.OPEN_YTM_STORE,
+                actionLabel = "Abrir YouTube Music en Play Store"
             )
         }
 
@@ -174,10 +218,16 @@ object Diagnostics {
                 "YouTube Music NO esta exenta de la optimizacion de bateria.\n\n" +
                     "En Samsung esto es la causa numero uno de que el icono aparezca y desaparezca: " +
                     "la suspension profunda mata su servicio de medios y Android Auto deja de verla.\n\n" +
-                    "Solucion: Ajustes -> Aplicaciones -> YouTube Music -> Bateria -> Sin restricciones. " +
-                    "Y en Ajustes -> Bateria -> Limites de uso en segundo plano, sacala de las listas " +
-                    "de suspension.",
-                Level.WARN
+                    "Es la causa numero uno de que el icono aparezca y desaparezca.",
+                Level.WARN,
+                fix = "1. Pulsa el boton de abajo para abrir la ficha de YouTube Music.\n" +
+                    "2. Entra en 'Bateria' y elige 'Sin restricciones'.\n" +
+                    "3. Vuelve a Ajustes -> Bateria -> Limites de uso en segundo plano.\n" +
+                    "4. Saca YouTube Music de 'Apps en suspension' y de 'Apps en suspension profunda'.\n" +
+                    "5. Desactiva 'Poner en suspension apps no utilizadas'.\n" +
+                    "6. Vuelve aqui y ejecuta el diagnostico otra vez: esta tarjeta debe ponerse verde.",
+                action = FixAction.OPEN_YTM_DETAILS,
+                actionLabel = "Abrir ficha de YouTube Music"
             )
         }
 
@@ -222,8 +272,15 @@ object Diagnostics {
                     "de voz de WhatsApp: la barra de progreso avanza y no sale audio por ningun lado.\n\n" +
                     "Es un fallo de Google, no de tu configuracion.\n\n" +
                     "Solucion: actualiza a la ultima version. Si sigue igual, Ajustes -> Aplicaciones " +
-                    "-> Android Auto -> menu -> Desinstalar actualizaciones, y deja que se actualice de nuevo.",
-                Level.PROBLEM
+                    "Es un fallo de Google, no de tu configuracion.",
+                Level.PROBLEM,
+                fix = "1. Actualiza Android Auto en Play Store y vuelve a probar.\n" +
+                    "2. Si sigue igual: abre la ficha de Android Auto (boton de abajo), menu de los " +
+                    "tres puntos -> 'Desinstalar actualizaciones'.\n" +
+                    "3. Conecta el auto y comprueba si ya suenan las notas de voz.\n" +
+                    "4. Deja que se actualice de nuevo cuando Google publique la correccion.",
+                action = FixAction.OPEN_AA_DETAILS,
+                actionLabel = "Abrir ficha de Android Auto"
             )
         }
         return f
@@ -273,9 +330,20 @@ object Diagnostics {
                     "Wi-Fi y libera el A2DP. Y como WhatsApp no es una app de medios de Android Auto, " +
                     "su audio no tiene ninguna ruta hacia los parlantes.\n\n" +
                     "No hay ajuste que arregle esto: la ruta no existe.\n\n" +
-                    "Lo que si funciona: deja que Android Auto lea el mensaje. Toca la notificacion " +
-                    "en la pantalla del auto, o di 'Hey Google, reproduce mis mensajes'.",
-                Level.PROBLEM
+                    "No hay ajuste que arregle esto: la ruta no existe.",
+                Level.PROBLEM,
+                fix = "Esto NO se arregla con ajustes. Elige una de las dos vias:\n\n" +
+                    "A) Recomendada, conservando Android Auto: no le des play en WhatsApp. Toca la " +
+                    "notificacion del mensaje en la pantalla del auto, o di 'Hey Google, reproduce " +
+                    "mis mensajes'. Esa ruta usa el canal de audio de Android Auto y si suena.\n\n" +
+                    "B) Si insistes en darle play desde la app: desconecta Android Auto y pon la " +
+                    "fuente del auto en 'Bluetooth Audio'. Ahi el A2DP vuelve y sale todo el audio " +
+                    "del telefono. Pierdes la interfaz de Android Auto.\n\n" +
+                    "Prueba barata antes de rendirte: conecta el cable USB y mira si el auto te deja " +
+                    "elegir 'Bluetooth Audio' como fuente con el cable puesto. En algunas centrales " +
+                    "el A2DP sobrevive en modo cableado.",
+                action = FixAction.OPEN_BLUETOOTH,
+                actionLabel = "Abrir ajustes de Bluetooth"
             )
 
             else -> f += Finding(
@@ -303,9 +371,13 @@ object Diagnostics {
                 "Volumen multimedia en CERO",
                 "El canal multimedia esta en 0 de $maxMusic.\n\n" +
                     "Android mantiene un volumen separado por canal y por dispositivo de salida: " +
-                    "puedes tener el volumen del auto alto y el multimedia del telefono en cero. " +
-                    "Subelo mientras la nota de voz esta sonando.",
-                Level.PROBLEM
+                    "puedes tener el volumen del auto alto y el multimedia del telefono en cero.",
+                Level.PROBLEM,
+                fix = "1. Pon una nota de voz a reproducir.\n" +
+                    "2. Mientras suena, pulsa el boton de subir volumen del telefono.\n" +
+                    "3. Comprueba que el indicador diga 'Multimedia' y subelo hasta el maximo.\n" +
+                    "4. Repitelo estando conectado al auto: Android guarda un volumen distinto por " +
+                    "cada dispositivo de salida."
             )
         } else {
             Finding("Volumen multimedia", "$volMusic de $maxMusic", Level.OK)
@@ -322,9 +394,13 @@ object Diagnostics {
                     "Si capturaste esto mientras reproducias una nota de voz, entonces WhatsApp la " +
                     "esta mandando al AURICULAR por el sensor de proximidad, no al canal multimedia. " +
                     "Por eso no sale por el auto.\n\n" +
-                    "Solucion: saca el telefono del bolsillo, no lo dejes boca abajo y no tapes la " +
-                    "parte superior de la pantalla al darle play.",
-                Level.PROBLEM
+                    "Por eso no sale por el auto.",
+                Level.PROBLEM,
+                fix = "1. Saca el telefono del bolsillo y no lo dejes boca abajo.\n" +
+                    "2. Comprueba que el soporte del auto no tape la parte superior de la pantalla, " +
+                    "donde esta el sensor de proximidad.\n" +
+                    "3. Vuelve a darle play a la nota de voz sin acercar la mano a esa zona.\n" +
+                    "4. Ejecuta el diagnostico otra vez: el modo debe decir NORMAL."
             )
             AudioManager.MODE_IN_CALL -> Finding(
                 "Modo de audio: EN LLAMADA",
@@ -339,6 +415,25 @@ object Diagnostics {
         }
 
         f += bluetoothProfiles(ctx)
+
+        if (Build.MANUFACTURER.equals("samsung", ignoreCase = true)) {
+            f += Finding(
+                "Samsung: revisa 'Sonido de aplicacion independiente'",
+                "Esta funcion de One UI reenvia el audio de una app concreta a otra salida, y esta " +
+                    "documentada como incompatible con Android Auto en la serie Galaxy S23: " +
+                    "produce exactamente el sintoma de que una app suene por el telefono en vez de " +
+                    "por el auto.\n\n" +
+                    "El sistema no deja leer su estado desde otra app, asi que tienes que mirarlo tu.",
+                Level.WARN,
+                fix = "1. Pulsa el boton de abajo (Ajustes de sonido).\n" +
+                    "2. Entra en 'Sonido de aplicacion independiente'.\n" +
+                    "3. Si esta activado, desactivalo.\n" +
+                    "4. Reinicia el telefono y vuelve a probar en el auto.",
+                action = FixAction.OPEN_SOUND_SETTINGS,
+                actionLabel = "Abrir ajustes de sonido"
+            )
+        }
+
         return f
     }
 
@@ -415,7 +510,14 @@ object Diagnostics {
                 "problema tiene arreglo o no.\n\n" +
                 "Ruta que siempre funciona: no le des play en la app. Toca la notificacion en la " +
                 "pantalla del auto, o di 'Hey Google, reproduce mis mensajes'.",
-            Level.INFO
+            Level.INFO,
+            fix = "Para que Android Auto pueda leerte los mensajes, WhatsApp tiene que estar " +
+                "habilitado en sus notificaciones:\n\n" +
+                "1. Abre los ajustes de Android Auto.\n" +
+                "2. Entra en la seccion de notificaciones / 'Mostrar mensajes entrantes'.\n" +
+                "3. Comprueba que WhatsApp este activado.",
+            action = FixAction.OPEN_AA_APP,
+            actionLabel = "Abrir Android Auto"
         )
         return f
     }
@@ -502,6 +604,10 @@ object Diagnostics {
             sb.append("[").append(finding.level.name).append("] ")
                 .append(finding.title).append("\n")
             finding.detail.lines().forEach { sb.append("    ").append(it).append("\n") }
+            finding.fix?.let { fix ->
+                sb.append("    COMO ARREGLARLO:\n")
+                fix.lines().forEach { sb.append("      ").append(it).append("\n") }
+            }
             sb.append("\n")
         }
         return sb.toString()
