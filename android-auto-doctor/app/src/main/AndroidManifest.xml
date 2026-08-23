@@ -2,11 +2,24 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <!-- Solo para LEER el estado de los perfiles Bluetooth y los equipos emparejados.
-         La app no se conecta a nada ni modifica ninguna configuracion. -->
+         La app no modifica ninguna configuracion del sistema. -->
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <uses-permission
         android:name="android.permission.BLUETOOTH"
         android:maxSdkVersion="30" />
+
+    <!-- Red: EXCLUSIVAMENTE para el actualizador. La app consulta la API de releases
+         de GitHub y descarga el APK nuevo. El diagnostico se calcula entero en el
+         telefono y no se envia nada: la unica peticion saliente es un GET a
+         api.github.com y la descarga desde objects.githubusercontent.com.
+         Ver Updater.kt, que es el unico sitio del codigo que abre una conexion. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
+    <!-- Necesario para poder lanzar el instalador del sistema con el APK descargado.
+         No permite instalar en silencio: Android siempre muestra su dialogo de
+         confirmacion y el ultimo toque lo das tu. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <!-- Visibilidad acotada: solo las apps concretas que este diagnostico necesita
          inspeccionar, mas cualquier app que exponga un servicio de medios.
@@ -39,6 +52,18 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Entrega el APK descargado al instalador del sistema. No exportado:
+             solo el instalador recibe permiso temporal de lectura sobre ese archivo. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.updates"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
     </application>
 
 </manifest>

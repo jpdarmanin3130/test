@@ -3,6 +3,12 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+// El numero de build de CI es el versionCode, y CI etiqueta el release como
+// "aa-doctor-v<numero>". Al coincidir ambos, el actualizador puede leer la etiqueta
+// del ultimo release y compararla con BuildConfig.VERSION_CODE sin metadatos extra.
+// En local, sin la propiedad, vale 1.
+val appVersionCode = (project.findProperty("appVersionCode") as String?)?.toIntOrNull() ?: 1
+
 android {
     namespace = "com.jpd.aadoctor"
     compileSdk = 35
@@ -31,8 +37,12 @@ android {
         applicationId = "com.jpd.aadoctor"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "1.2"
+        versionCode = appVersionCode
+        versionName = "1.3.$appVersionCode"
+    }
+
+    buildFeatures {
+        buildConfig = true
     }
 
     buildTypes {

@@ -11,21 +11,39 @@ import android.view.Gravity
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import android.os.Handler
+import android.os.Looper
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
+import java.io.File
+import java.util.concurrent.Executors
 
 class MainActivity : AppCompatActivity() {
 
     private lateinit var results: LinearLayout
     private lateinit var btnShare: MaterialButton
+    private lateinit var btnUpdate: MaterialButton
+    private lateinit var updateStatus: TextView
     private var lastReport: String = ""
+
+    private val io = Executors.newSingleThreadExecutor()
+    private val ui = Handler(Looper.getMainLooper())
+
+    /** APK ya descargado y a la espera de que el usuario confirme la instalacion. */
+    private var pendingApk: File? = null
 
     private val requestBluetooth =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) {
             runDiagnostics()
+        }
+
+    /** Vuelve del ajuste "Instalar apps desconocidas"; si concedio, sigue la instalacion. */
+    private val returnFromInstallPermission =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+            pendingApk?.let { launchInstaller(it) }
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -34,6 +52,11 @@ class MainActivity : AppCompatActivity() {
 
         results = findViewById(R.id.results)
         btnShare = findViewById(R.id.btnShare)
+        btnUpdate = findViewById(R.id.btnUpdate)
+        updateStatus = findViewById(R.id.updateStatus)
+
+        updateStatus.text = "Version instalada: ${BuildConfig.VERSION_NAME}"
+        btnUpdate.setOnClickListener { checkForUpdate() }
 
         findViewById<MaterialButton>(R.id.btnRun).setOnClickListener { ensurePermissionThenRun() }
         btnShare.setOnClickListener { shareReport() }
@@ -268,4 +291,110 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+    // ------------------------------------------------------------------ updates
+
+    private fun checkForUpdate() {
+        btnUpdate.isEnabled = false
+        updateStatus.text = "Buscando actualizacion..."
+        io.execute {
+            val result = Updater.check(BuildConfig.VERSION_CODE)
+            ui.post {
+                btnUpdate.isEnabled = true
+                when (result) {
+                    is Updater.Check.UpToDate -> {
+                        updateStatus.text =
+                            "Estas en la ultima version (${BuildConfig.VERSION_NAME})."
+                        btnUpdate.text = "Buscar actualizacion"
+                        btnUpdate.setOnClickListener { checkForUpdate() }
+                    }
+                    is Updater.Check.Failed -> {
+                        updateStatus.text = "No se pudo comprobar: ${result.reason}\n" +
+                            "Revisa la conexion y vuelve a intentarlo."
+                        btnUpdate.text = "Reintentar"
+                        btnUpdate.setOnClickListener { checkForUpdate() }
+                    }
+                    is Updater.Check.Available -> {
+                        val r = result.release
+                        updateStatus.text = "Hay una version nueva: ${r.tag} " +
+                            "(${Updater.humanSize(r.sizeBytes)}).\n" +
+                            "Tienes la ${BuildConfig.VERSION_NAME}."
+                        btnUpdate.text = "Descargar e instalar"
+                        btnUpdate.setOnClickListener { downloadAndInstall(r) }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun downloadAndInstall(release: Updater.Release) {
+        btnUpdate.isEnabled = false
+        updateStatus.text = "Descargando ${release.tag}..."
+        io.execute {
+            try {
+                val apk = Updater.download(this, release) { pct ->
+                    ui.post {
+                        updateStatus.text =
+                            if (pct >= 0) "Descargando ${release.tag}... $pct%"
+                            else "Descargando ${release.tag}..."
+                    }
+                }
+                ui.post {
+                    btnUpdate.isEnabled = true
+                    updateStatus.text = "Descarga completa. Confirma la instalacion."
+                    pendingApk = apk
+                    launchInstaller(apk)
+                }
+            } catch (e: Exception) {
+                ui.post {
+                    btnUpdate.isEnabled = true
+                    updateStatus.text =
+                        "Fallo la descarga: ${e.message ?: e.javaClass.simpleName}"
+                    btnUpdate.text = "Reintentar"
+                    btnUpdate.setOnClickListener { downloadAndInstall(release) }
+                }
+            }
+        }
+    }
+
+    /**
+     * Android exige que el usuario autorice a esta app como origen de instalacion, y
+     * despues confirme en el dialogo del sistema. Ninguna app puede saltarse eso sin
+     * root; lo unico que se evita aqui es tener que buscar y abrir el archivo a mano.
+     */
+    private fun launchInstaller(apk: File) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+            !packageManager.canRequestPackageInstalls()
+        ) {
+            updateStatus.text = "Autoriza a AA Doctor a instalar apps y se reanudara sola."
+            val intent = Intent(
+                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                Uri.parse("package:$packageName")
+            )
+            try {
+                returnFromInstallPermission.launch(intent)
+            } catch (_: Exception) {
+                Toast.makeText(
+                    this,
+                    "Concede 'Instalar apps desconocidas' a AA Doctor en Ajustes",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+            return
+        }
+
+        try {
+            startActivity(Updater.installIntent(this, apk))
+            pendingApk = null
+        } catch (e: Exception) {
+            updateStatus.text = "No se pudo abrir el instalador: " +
+                "${e.message ?: e.javaClass.simpleName}\n" +
+                "En Samsung, desactiva Auto Blocker en Ajustes -> Seguridad y privacidad."
+        }
+    }
+
+    override fun onDestroy() {
+        io.shutdownNow()
+        super.onDestroy()
+    }
 }

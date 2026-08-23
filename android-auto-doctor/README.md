@@ -60,11 +60,32 @@ Ejecuta el diagnostico **dos veces** y compara:
 La segunda es la unica que sirve para el problema de WhatsApp. "Compartir informe"
 exporta todo como texto plano.
 
+## Actualizador integrado
+
+`Updater.kt` consulta la API de releases de GitHub, compara la etiqueta del ultimo
+(`aa-doctor-v<n>`) contra `BuildConfig.VERSION_CODE`, descarga el APK y se lo entrega al
+instalador del sistema via `FileProvider`. CI mantiene ambos numeros sincronizados
+pasando `-PappVersionCode=${{ github.run_number }}` y etiquetando con el mismo valor.
+
+**No instala en silencio.** Android no lo permite sin root ni privilegios de propietario
+de dispositivo: hay que autorizar la app como origen de instalacion y despues confirmar
+en el dialogo del sistema. Lo que se elimina es buscar el enlace, abrir el navegador y
+localizar el archivo descargado.
+
 ## Permisos
 
-Solo `BLUETOOTH_CONNECT`, para leer el estado de los perfiles y la lista de equipos
-emparejados. La visibilidad de paquetes usa un bloque `<queries>` acotado a las apps
-concretas que necesita inspeccionar — deliberadamente **no** usa `QUERY_ALL_PACKAGES`.
+- `BLUETOOTH_CONNECT` — leer el estado de los perfiles y los equipos emparejados.
+- `INTERNET` y `ACCESS_NETWORK_STATE` — **solo** el actualizador.
+- `REQUEST_INSTALL_PACKAGES` — lanzar el instalador con el APK descargado.
+
+Hasta la v4 la app no declaraba `INTERNET`, y por tanto no podia enviar nada a ninguna
+parte ni queriendo. Esa garantia se pierde al anadir el actualizador, y conviene decirlo
+claro. Lo que se mantiene: el diagnostico se calcula entero en el dispositivo y no se
+transmite. `Updater.kt` es el unico archivo que abre una conexion, y solo habla con
+`api.github.com` y con la URL de descarga del release.
+
+La visibilidad de paquetes usa un bloque `<queries>` acotado a las apps concretas que
+necesita inspeccionar — deliberadamente **no** usa `QUERY_ALL_PACKAGES`.
 
 ## Firma
 

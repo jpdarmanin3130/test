@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- Unica carpeta expuesta: donde el actualizador deja el APK descargado. -->
+    <external-files-path
+        name="updates"
+        path="updates/" />
+</paths>

@@ -39,9 +39,12 @@ jobs:
           key: gradle-${{ hashFiles('android-auto-doctor/**/*.gradle.kts', 'android-auto-doctor/gradle/wrapper/gradle-wrapper.properties') }}
           restore-keys: gradle-
 
+      # El versionCode debe ser el mismo numero que la etiqueta del release
+      # (aa-doctor-v<run_number>): el actualizador de la app compara la etiqueta del
+      # ultimo release contra BuildConfig.VERSION_CODE para decidir si hay novedad.
       - name: Build debug APK
         working-directory: android-auto-doctor
-        run: ./gradlew --no-daemon --stacktrace assembleDebug
+        run: ./gradlew --no-daemon --stacktrace assembleDebug -PappVersionCode=${{ github.run_number }}
 
       - name: Stage APK
         run: |
@@ -76,6 +79,12 @@ jobs:
              Instalar de todos modos.
           5. Al abrir la app, concede el permiso de "dispositivos cercanos" (solo se usa
              para LEER el estado de los perfiles Bluetooth).
+
+          ## Actualizaciones
+          Esta es la ultima instalacion manual. La app trae un actualizador: pulsa
+          "Buscar actualizacion" y ella sola descarga la version nueva y abre el
+          instalador. Android sigue pidiendo tu confirmacion en su propio dialogo —
+          eso ninguna app puede saltarselo sin root.
 
           ## Uso
           Ejecuta el diagnostico dos veces y compara:
