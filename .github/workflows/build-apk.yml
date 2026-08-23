@@ -95,10 +95,17 @@ jobs:
           Usa "Compartir informe" para exportar el resultado como texto.
 
           ## Alcance
-          La app es de **solo lectura**: no modifica ningun ajuste, no pide acceso a
-          internet y no envia datos a ninguna parte. Android no permite que una app de
-          terceros cambie la configuracion de Android Auto, los perfiles Bluetooth ni el
-          enrutamiento de audio de otra app.
+          La app **no modifica ningun ajuste del sistema**. Android no permite que una
+          app de terceros cambie la configuracion de Android Auto, los perfiles Bluetooth
+          ni el enrutamiento de audio de otra app; los botones de arreglo abren la
+          pantalla correcta, y el ultimo toque lo das tu.
+
+          Sobre la red: hasta la v4 la app no declaraba permiso de INTERNET y por tanto no
+          podia enviar nada. El actualizador lo exige, asi que desde la v5 ese permiso
+          existe. Lo que se mantiene: **el diagnostico se calcula entero en el telefono y
+          nunca sale de el**. `Updater.kt` es el unico archivo que abre una conexion, y
+          solo habla con `api.github.com` y con la URL de descarga de este release. El
+          codigo es publico y se puede comprobar.
           NOTES
           gh release create "$TAG" aa-doctor.apk \
             --title "AA Doctor v${{ github.run_number }}" \
