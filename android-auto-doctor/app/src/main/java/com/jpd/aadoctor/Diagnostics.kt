@@ -127,18 +127,37 @@ object Diagnostics {
         f += Finding("YouTube Music instalada", "Version ${info.versionName ?: "desconocida"}", Level.OK)
 
         val appInfo = info.applicationInfo
-        if (appInfo != null && !appInfo.enabled) {
+        val disabled = appInfo != null && !appInfo.enabled
+        val installer = installerOf(ctx, PKG_YTM)
+        val fromOfficialStore =
+            installer == "com.android.vending" || installer == "com.sec.android.app.samsungapps"
+        val preinstalled = appInfo != null &&
+            (appInfo.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0
+
+        if (disabled) {
             f += Finding(
-                "YouTube Music DESACTIVADA",
-                "La app esta deshabilitada a nivel de sistema. Una app deshabilitada nunca " +
-                    "aparece en Android Auto.\n\n" +
-                    "Solucion: Ajustes -> Aplicaciones -> YouTube Music -> Activar.",
+                "CAUSA ENCONTRADA: YouTube Music esta DESACTIVADA",
+                "La app esta deshabilitada a nivel de sistema.\n\n" +
+                    "Esto lo explica todo de golpe: una app desactivada no publica sus " +
+                    "componentes, asi que Android Auto no puede verla y tampoco aparece en " +
+                    "'Personalizar el lanzador de aplicaciones'. Ningun ajuste del auto lo " +
+                    "arregla mientras siga asi." +
+                    if (preinstalled) {
+                        "\n\nViene preinstalada en el telefono, por eso se pudo desactivar pero " +
+                            "no desinstalar."
+                    } else "",
                 Level.PROBLEM,
-                fix = "1. Pulsa el boton de abajo para abrir su ficha.\n" +
-                    "2. Pulsa 'Activar'.\n" +
-                    "3. Reconecta el auto y vuelve a ejecutar el diagnostico.",
-                action = FixAction.OPEN_YTM_DETAILS,
-                actionLabel = "Abrir ficha de YouTube Music"
+                fix = "Las apps desactivadas suelen estar ocultas en el listado normal de " +
+                    "Ajustes, asi que la via mas fiable es Play Store:\n\n" +
+                    "1. Abre Play Store y busca YouTube Music. En su ficha vera un boton " +
+                    "'Activar' en lugar de 'Abrir'. Pulsalo.\n" +
+                    "   Alternativa: Ajustes -> Aplicaciones -> filtro de arriba -> " +
+                    "'Desactivadas' -> YouTube Music -> Activar.\n" +
+                    "2. Abrela una vez e inicia sesion.\n" +
+                    "3. Ponla en Bateria -> Sin restricciones (mira el aviso de mas abajo).\n" +
+                    "4. Reconecta el auto y vuelve a ejecutar el diagnostico.",
+                action = FixAction.OPEN_YTM_STORE,
+                actionLabel = "Abrir YouTube Music en Play Store"
             )
         }
 
@@ -162,16 +181,45 @@ object Diagnostics {
                 action = FixAction.OPEN_AA_DETAILS,
                 actionLabel = "Abrir ficha de Android Auto"
             )
+        } else if (disabled) {
+            // Una app desactivada no publica sus componentes, asi que la ausencia del
+            // servicio no dice nada sobre la app en si. Acusar aqui a una build
+            // modificada seria un diagnostico falso.
+            f += Finding(
+                "Servicio de medios: no evaluable",
+                "YouTube Music no registra '$MEDIA_BROWSER_ACTION', pero eso es consecuencia " +
+                    "de estar desactivada, no una causa aparte: una app deshabilitada no " +
+                    "publica ninguno de sus componentes.\n\n" +
+                    "Actívala primero y vuelve a ejecutar el diagnostico. Si entonces el " +
+                    "servicio sigue sin aparecer, ahi si habra algo mal en la instalacion.",
+                Level.INFO
+            )
+        } else if (fromOfficialStore) {
+            // Servicio ausente, app activa y origen legitimo: no es una build modificada.
+            f += Finding(
+                "CAUSA ENCONTRADA: sin MediaBrowserService",
+                "YouTube Music esta activa y viene de una tienda oficial, pero NO registra el " +
+                    "servicio '$MEDIA_BROWSER_ACTION'.\n\n" +
+                    "Sin ese servicio Android Auto no puede mostrarla, hagas lo que hagas en los " +
+                    "ajustes. Con un origen legitimo esto apunta a una instalacion corrupta o a " +
+                    "una actualizacion a medias, no a una build modificada.",
+                Level.PROBLEM,
+                fix = "1. Ficha de YouTube Music -> Almacenamiento -> Borrar cache.\n" +
+                    "2. Si sigue igual: desinstala las actualizaciones (menu de los tres puntos " +
+                    "en la ficha) y deja que Play Store la actualice de nuevo.\n" +
+                    "3. Abrela e inicia sesion.\n" +
+                    "4. Vuelve a ejecutar el diagnostico: esta tarjeta debe pasar a REGISTRADO.",
+                action = FixAction.OPEN_YTM_DETAILS,
+                actionLabel = "Abrir ficha de YouTube Music"
+            )
         } else {
             f += Finding(
                 "CAUSA ENCONTRADA: sin MediaBrowserService",
                 "YouTube Music esta instalada pero NO registra el servicio " +
-                    "'$MEDIA_BROWSER_ACTION'.\n\n" +
+                    "'$MEDIA_BROWSER_ACTION', y no fue instalada desde una tienda oficial.\n\n" +
                     "Sin ese servicio Android Auto no puede mostrarla NUNCA, hagas lo que hagas " +
                     "en los ajustes. Ningun checkbox lo arregla.\n\n" +
-                    "Esto pasa con builds modificadas (ReVanced, 'Premium' de terceros) o con una " +
-                    "instalacion corrupta.\n\n" +
-                    "Solucion: desinstala esta version e instala YouTube Music oficial desde Play Store.",
+                    "Es lo que ocurre con builds modificadas (ReVanced, 'Premium' de terceros).",
                 Level.PROBLEM,
                 fix = "1. Desinstala la version actual de YouTube Music.\n" +
                     "2. Instala la oficial desde Play Store (boton de abajo).\n" +
@@ -184,7 +232,7 @@ object Diagnostics {
         }
 
         // ---- Origen de instalacion ----
-        f += when (val inst = installerOf(ctx, PKG_YTM)) {
+        f += when (installer) {
             "com.android.vending" ->
                 Finding("Origen de instalacion", "Play Store (correcto)", Level.OK)
             "com.sec.android.app.samsungapps" ->
@@ -198,7 +246,7 @@ object Diagnostics {
                 )
             else ->
                 Finding(
-                    "Origen de instalacion: $inst",
+                    "Origen de instalacion: $installer",
                     "No fue instalada desde Play Store ni Galaxy Store. Si es una build de " +
                         "terceros, Android Auto no la va a aceptar.",
                     Level.WARN
@@ -597,7 +645,8 @@ object Diagnostics {
 
     fun toPlainText(findings: List<Finding>): String {
         val sb = StringBuilder()
-        sb.append("AA DOCTOR - informe de diagnostico\n")
+        sb.append("AA DOCTOR ").append(BuildConfig.VERSION_NAME)
+            .append(" - informe de diagnostico\n")
         sb.append(timestamp()).append("\n")
         sb.append("=".repeat(52)).append("\n\n")
         findings.forEach { finding ->
