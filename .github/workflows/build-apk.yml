@@ -64,9 +64,17 @@ jobs:
           APK de diagnostico para Android Auto / YouTube Music / ruta de audio.
 
           ## Instalacion
-          1. Descarga `aa-doctor.apk` desde esta pagina, en el telefono.
-          2. Abrelo. Android pedira permiso para instalar desde esta fuente: aceptalo.
-          3. Al abrir la app, concede el permiso de "dispositivos cercanos" (solo se usa
+          1. **Si tienes instalada la v1, v2 o v3, desinstalalas primero.** Aquellas se
+             firmaron con claves distintas en cada build de CI, asi que Android rechaza
+             instalar encima con "No se instalo la app". A partir de la v4 la clave es
+             fija y las actualizaciones ya se instalan sobre la anterior sin desinstalar.
+          2. En Samsung: Ajustes -> Seguridad y privacidad -> Auto Blocker -> desactivalo,
+             o bloqueara la instalacion sin explicar por que.
+          3. Descarga `aa-doctor.apk` desde esta pagina, en el telefono.
+          4. Abrelo. Android pedira permiso para instalar desde esta fuente: aceptalo.
+             Play Protect avisara por ser una app desconocida: Mas detalles ->
+             Instalar de todos modos.
+          5. Al abrir la app, concede el permiso de "dispositivos cercanos" (solo se usa
              para LEER el estado de los perfiles Bluetooth).
 
           ## Uso

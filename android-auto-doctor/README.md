@@ -66,6 +66,22 @@ Solo `BLUETOOTH_CONNECT`, para leer el estado de los perfiles y la lista de equi
 emparejados. La visibilidad de paquetes usa un bloque `<queries>` acotado a las apps
 concretas que necesita inspeccionar — deliberadamente **no** usa `QUERY_ALL_PACKAGES`.
 
+## Firma
+
+`keystore/aadoctor.keystore` esta versionado y firma todos los builds, debug y release.
+
+No es un descuido. Un runner de CI arranca sin `~/.android/debug.keystore`, asi que
+Gradle genera uno aleatorio en cada ejecucion y cada release sale firmado con una clave
+distinta. Android entonces rechaza instalar una version sobre la anterior con "No se
+instalo la app", porque para el sistema son apps distintas reclamando el mismo
+`applicationId`. Eso ocurrio entre las versiones v1, v2 y v3, cuyos certificados no
+coinciden entre si.
+
+La clave no protege nada: la app se instala a mano y nunca se publica en Play Store.
+Que sea publica solo significa que cualquiera podria firmar un APK que Android aceptaria
+como actualizacion de `com.jpd.aadoctor` — y aun asi habria que instalarlo manualmente.
+**No reutilizar esta clave para ninguna app que si vaya a publicarse.**
+
 ## Compilacion
 
 El APK se compila en GitHub Actions (`.github/workflows/build-apk.yml`) y se publica
