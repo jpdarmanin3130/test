@@ -1,0 +1,114 @@
+name: Build AA Doctor APK
+
+on:
+  push:
+    branches:
+      - "claude/android-auto-youtube-whatsapp-0mpiec"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install SDK packages
+        run: |
+          sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Cache Gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ hashFiles('android-auto-doctor/**/*.gradle.kts', 'android-auto-doctor/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: gradle-
+
+      # El versionCode debe ser el mismo numero que la etiqueta del release
+      # (aa-doctor-v<run_number>): el actualizador de la app compara la etiqueta del
+      # ultimo release contra BuildConfig.VERSION_CODE para decidir si hay novedad.
+      - name: Build debug APK
+        working-directory: android-auto-doctor
+        run: ./gradlew --no-daemon --stacktrace assembleDebug -PappVersionCode=${{ github.run_number }}
+
+      - name: Stage APK
+        run: |
+          cp android-auto-doctor/app/build/outputs/apk/debug/app-debug.apk aa-doctor.apk
+          ls -lh aa-doctor.apk
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: aa-doctor-apk
+          path: aa-doctor.apk
+          if-no-files-found: error
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="aa-doctor-v${{ github.run_number }}"
+          cat > notes.md <<'NOTES'
+          APK de diagnostico para Android Auto / YouTube Music / ruta de audio.
+
+          ## Instalacion
+          1. **Si tienes instalada la v1, v2 o v3, desinstalalas primero.** Aquellas se
+             firmaron con claves distintas en cada build de CI, asi que Android rechaza
+             instalar encima con "No se instalo la app". A partir de la v4 la clave es
+             fija y las actualizaciones ya se instalan sobre la anterior sin desinstalar.
+          2. En Samsung: Ajustes -> Seguridad y privacidad -> Auto Blocker -> desactivalo,
+             o bloqueara la instalacion sin explicar por que.
+          3. Descarga `aa-doctor.apk` desde esta pagina, en el telefono.
+          4. Abrelo. Android pedira permiso para instalar desde esta fuente: aceptalo.
+             Play Protect avisara por ser una app desconocida: Mas detalles ->
+             Instalar de todos modos.
+          5. Al abrir la app, concede el permiso de "dispositivos cercanos" (solo se usa
+             para LEER el estado de los perfiles Bluetooth).
+
+          ## Actualizaciones
+          Esta es la ultima instalacion manual. La app trae un actualizador: pulsa
+          "Buscar actualizacion" y ella sola descarga la version nueva y abre el
+          instalador. Android sigue pidiendo tu confirmacion en su propio dialogo —
+          eso ninguna app puede saltarselo sin root.
+
+          ## Uso
+          Ejecuta el diagnostico dos veces y compara:
+          - una vez en casa,
+          - y otra **dentro del auto, con Android Auto ya conectado** — esta es la que
+            decide el problema de los audios de WhatsApp.
+
+          Usa "Compartir informe" para exportar el resultado como texto.
+
+          ## Alcance
+          La app **no modifica ningun ajuste del sistema**. Android no permite que una
+          app de terceros cambie la configuracion de Android Auto, los perfiles Bluetooth
+          ni el enrutamiento de audio de otra app; los botones de arreglo abren la
+          pantalla correcta, y el ultimo toque lo das tu.
+
+          Sobre la red: hasta la v4 la app no declaraba permiso de INTERNET y por tanto no
+          podia enviar nada. El actualizador lo exige, asi que desde la v5 ese permiso
+          existe. Lo que se mantiene: **el diagnostico se calcula entero en el telefono y
+          nunca sale de el**. `Updater.kt` es el unico archivo que abre una conexion, y
+          solo habla con `api.github.com` y con la URL de descarga de este release. El
+          codigo es publico y se puede comprobar.
+          NOTES
+          gh release create "$TAG" aa-doctor.apk \
+            --title "AA Doctor v${{ github.run_number }}" \
+            --notes-file notes.md \
+            --target "${{ github.sha }}"
+          echo "RELEASE=https://github.com/${{ github.repository }}/releases/tag/$TAG" >> "$GITHUB_STEP_SUMMARY"
