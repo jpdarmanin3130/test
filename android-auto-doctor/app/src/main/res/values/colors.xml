@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ic_launcher_background">#0B3D5C</color>
+    <color name="lvl_ok">#1B7F3B</color>
+    <color name="lvl_info">#40566B</color>
+    <color name="lvl_warn">#9A6100</color>
+    <color name="lvl_problem">#B3261E</color>
+</resources>
