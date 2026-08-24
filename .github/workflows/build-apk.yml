@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - "claude/android-auto-youtube-whatsapp-0mpiec"
+      - "claude/suno-autoplay-youtube-music-qbdnwm"
   workflow_dispatch:
 
 permissions:

@@ -31,6 +31,11 @@
         <package android:name="com.whatsapp.w4b" />
         <package android:name="com.google.android.apps.maps" />
         <package android:name="com.spotify.music" />
+        <!-- Las tiendas: getInstallSourceInfo() oculta el nombre del instalador si el
+             paquete instalador no es visible, y entonces una app legitima de Play Store
+             se leeria como sideload. -->
+        <package android:name="com.android.vending" />
+        <package android:name="com.sec.android.app.samsungapps" />
         <intent>
             <action android:name="android.media.browse.MediaBrowserService" />
         </intent>

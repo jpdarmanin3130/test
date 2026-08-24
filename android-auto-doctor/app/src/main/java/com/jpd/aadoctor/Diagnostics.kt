@@ -265,8 +265,7 @@ object Diagnostics {
                 "Optimizacion de bateria activa",
                 "YouTube Music NO esta exenta de la optimizacion de bateria.\n\n" +
                     "En Samsung esto es la causa numero uno de que el icono aparezca y desaparezca: " +
-                    "la suspension profunda mata su servicio de medios y Android Auto deja de verla.\n\n" +
-                    "Es la causa numero uno de que el icono aparezca y desaparezca.",
+                    "la suspension profunda mata su servicio de medios y Android Auto deja de verla.",
                 Level.WARN,
                 fix = "1. Pulsa el boton de abajo para abrir la ficha de YouTube Music.\n" +
                     "2. Entra en 'Bateria' y elige 'Sin restricciones'.\n" +
@@ -318,9 +317,10 @@ object Diagnostics {
                 "Version afectada por el bug de notas de voz",
                 "Android Auto $v cae en el rango 16.4 / 16.5, que rompio la reproduccion de notas " +
                     "de voz de WhatsApp: la barra de progreso avanza y no sale audio por ningun lado.\n\n" +
-                    "Es un fallo de Google, no de tu configuracion.\n\n" +
-                    "Solucion: actualiza a la ultima version. Si sigue igual, Ajustes -> Aplicaciones " +
-                    "Es un fallo de Google, no de tu configuracion.",
+                    "Es un fallo de Google, no de tu configuracion: no hay nada mal en tu " +
+                    "telefono ni en el auto.\n\n" +
+                    "Se arregla actualizando, o volviendo atras si la actualizacion todavia no " +
+                    "trae la correccion. Los pasos exactos estan aqui debajo.",
                 Level.PROBLEM,
                 fix = "1. Actualiza Android Auto en Play Store y vuelve a probar.\n" +
                     "2. Si sigue igual: abre la ficha de Android Auto (boton de abajo), menu de los " +
@@ -355,6 +355,16 @@ object Diagnostics {
         )
 
         val hasA2dp = devices.any { it.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP }
+        // LE Audio (Bluetooth 5.2) tambien es una ruta multimedia, y en los Galaxy
+        // recientes puede sustituir por completo al A2DP. Mirar solo el A2DP hacia que
+        // una salida multimedia perfectamente valida se contase como "sin Bluetooth",
+        // que es justo la pregunta que esta app existe para responder.
+        val hasLeAudio = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && devices.any {
+            it.type == AudioDeviceInfo.TYPE_BLE_HEADSET ||
+                it.type == AudioDeviceInfo.TYPE_BLE_SPEAKER ||
+                (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                    it.type == AudioDeviceInfo.TYPE_BLE_BROADCAST)
+        }
         val hasSco = devices.any { it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO }
         val hasUsb = devices.any {
             it.type == AudioDeviceInfo.TYPE_USB_DEVICE || it.type == AudioDeviceInfo.TYPE_USB_HEADSET
@@ -370,14 +380,22 @@ object Diagnostics {
                 Level.OK
             )
 
+            hasLeAudio -> f += Finding(
+                "Ruta multimedia al auto: DISPONIBLE (LE Audio)",
+                "Hay una salida Bluetooth LE Audio activa. No es A2DP, pero es igualmente una " +
+                    "ruta multimedia: el audio de WhatsApp SI tiene por donde salir.\n\n" +
+                    "Si aun asi no se escucha, la causa esta mas abajo: revisa el volumen " +
+                    "multimedia y el modo de audio.",
+                Level.OK
+            )
+
             hasSco -> f += Finding(
-                "CAUSA ENCONTRADA: solo ruta de llamada (SCO), sin A2DP",
-                "Hay Bluetooth conectado, pero UNICAMENTE con el perfil de llamadas. El perfil " +
-                    "multimedia (A2DP) no esta activo.\n\n" +
+                "CAUSA ENCONTRADA: solo ruta de llamada (SCO), sin ruta multimedia",
+                "Hay Bluetooth conectado, pero UNICAMENTE con el perfil de llamadas. Ni A2DP ni " +
+                    "LE Audio estan activos, asi que no hay ningun perfil multimedia.\n\n" +
                     "Es exactamente lo que ocurre con Android Auto inalambrico: la sesion se muda a " +
                     "Wi-Fi y libera el A2DP. Y como WhatsApp no es una app de medios de Android Auto, " +
                     "su audio no tiene ninguna ruta hacia los parlantes.\n\n" +
-                    "No hay ajuste que arregle esto: la ruta no existe.\n\n" +
                     "No hay ajuste que arregle esto: la ruta no existe.",
                 Level.PROBLEM,
                 fix = "Esto NO se arregla con ajustes. Elige una de las dos vias:\n\n" +
@@ -441,7 +459,6 @@ object Diagnostics {
                 "El sistema esta en modo llamada.\n\n" +
                     "Si capturaste esto mientras reproducias una nota de voz, entonces WhatsApp la " +
                     "esta mandando al AURICULAR por el sensor de proximidad, no al canal multimedia. " +
-                    "Por eso no sale por el auto.\n\n" +
                     "Por eso no sale por el auto.",
                 Level.PROBLEM,
                 fix = "1. Saca el telefono del bolsillo y no lo dejes boca abajo.\n" +
@@ -513,6 +530,14 @@ object Diagnostics {
 
             val a2dp = adapter.getProfileConnectionState(BluetoothProfile.A2DP)
             val headset = adapter.getProfileConnectionState(BluetoothProfile.HEADSET)
+            // En los Galaxy recientes el audio multimedia puede ir por LE Audio en vez de
+            // A2DP. Sin esta linea la tarjeta decia "A2DP: DESCONECTADO" y daba a entender
+            // que no habia ruta multimedia cuando si la habia.
+            val leAudio = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                adapter.getProfileConnectionState(BluetoothProfile.LE_AUDIO)
+            } else {
+                null
+            }
             val bonded = adapter.bondedDevices
             val bondedText = if (bonded.isEmpty()) {
                 "(ninguno)"
@@ -523,9 +548,12 @@ object Diagnostics {
             Finding(
                 "Perfiles Bluetooth",
                 "A2DP (audio multimedia): ${profileStateName(a2dp)}\n" +
+                    (leAudio?.let { "LE Audio (multimedia): ${profileStateName(it)}\n" } ?: "") +
                     "HEADSET/HFP (llamadas): ${profileStateName(headset)}\n\n" +
                     "Equipos emparejados:\n$bondedText",
-                if (a2dp == BluetoothProfile.STATE_CONNECTED) Level.OK else Level.INFO
+                if (a2dp == BluetoothProfile.STATE_CONNECTED ||
+                    leAudio == BluetoothProfile.STATE_CONNECTED
+                ) Level.OK else Level.INFO
             )
         } catch (e: SecurityException) {
             Finding("Bluetooth", "Permiso denegado por el sistema: ${e.message}", Level.WARN)

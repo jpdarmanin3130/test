@@ -8,6 +8,7 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.view.Gravity
+import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
@@ -16,6 +17,8 @@ import android.os.Looper
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
 import java.io.File
@@ -24,6 +27,7 @@ import java.util.concurrent.Executors
 class MainActivity : AppCompatActivity() {
 
     private lateinit var results: LinearLayout
+    private lateinit var btnRun: MaterialButton
     private lateinit var btnShare: MaterialButton
     private lateinit var btnUpdate: MaterialButton
     private lateinit var updateStatus: TextView
@@ -40,15 +44,32 @@ class MainActivity : AppCompatActivity() {
             runDiagnostics()
         }
 
-    /** Vuelve del ajuste "Instalar apps desconocidas"; si concedio, sigue la instalacion. */
+    /**
+     * Vuelve del ajuste "Instalar apps desconocidas".
+     *
+     * Solo se reanuda la instalacion si el permiso quedo concedido. Reintentar a ciegas
+     * volvia a lanzar la misma pantalla de ajustes, asi que salir de ella sin conceder
+     * dejaba al usuario atrapado en un bucle del que solo se sale matando la app.
+     */
     private val returnFromInstallPermission =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-            pendingApk?.let { launchInstaller(it) }
+            val apk = pendingApk ?: return@registerForActivityResult
+            if (canInstallPackages()) {
+                launchInstaller(apk)
+            } else {
+                btnUpdate.isEnabled = true
+                btnUpdate.text = "Reintentar instalacion"
+                btnUpdate.setOnClickListener { launchInstaller(apk) }
+                updateStatus.text =
+                    "Sin ese permiso Android no deja abrir el instalador. El APK ya esta " +
+                        "descargado: pulsa 'Reintentar instalacion' cuando quieras concederlo."
+            }
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
+        applyWindowInsets()
 
         results = findViewById(R.id.results)
         btnShare = findViewById(R.id.btnShare)
@@ -58,7 +79,8 @@ class MainActivity : AppCompatActivity() {
         updateStatus.text = "Version instalada: ${BuildConfig.VERSION_NAME}"
         btnUpdate.setOnClickListener { checkForUpdate() }
 
-        findViewById<MaterialButton>(R.id.btnRun).setOnClickListener { ensurePermissionThenRun() }
+        btnRun = findViewById(R.id.btnRun)
+        btnRun.setOnClickListener { ensurePermissionThenRun() }
         btnShare.setOnClickListener { shareReport() }
 
         findViewById<MaterialButton>(R.id.btnBt).setOnClickListener {
@@ -75,6 +97,23 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    /**
+     * Con targetSdk 35 Android 15 dibuja la ventana de borde a borde y deja de reservar
+     * sitio para las barras del sistema. Sin esto el titulo queda tapado por la barra de
+     * estado y el ultimo boton por la barra de navegacion.
+     */
+    private fun applyWindowInsets() {
+        val root = findViewById<View>(R.id.root)
+        ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
+            val bars = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+            )
+            view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            insets
+        }
+        ViewCompat.requestApplyInsets(root)
+    }
+
     private fun ensurePermissionThenRun() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_CONNECT) !=
@@ -86,8 +125,38 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    /**
+     * El diagnostico consulta PackageManager, AudioManager y Bluetooth. En frio eso tarda
+     * lo suficiente como para congelar la interfaz, asi que se hace fuera del hilo
+     * principal. Y se envuelve entero: antes, cualquier excepcion inesperada de un
+     * servicio del sistema tumbaba la app y el usuario se quedaba sin informe alguno.
+     */
     private fun runDiagnostics() {
-        val findings = Diagnostics.run(this)
+        btnRun.isEnabled = false
+        btnShare.isEnabled = false
+        results.removeAllViews()
+        results.addView(sectionHeader("Midiendo el estado del sistema..."))
+
+        io.execute {
+            val findings = try {
+                Diagnostics.run(this)
+            } catch (t: Throwable) {
+                listOf(
+                    Finding(
+                        "El diagnostico no pudo completarse",
+                        "Una comprobacion fallo de forma inesperada:\n\n" +
+                            "${t.javaClass.simpleName}: ${t.message ?: "sin detalle"}\n\n" +
+                            "Comparte este informe para que quede constancia del fallo.",
+                        Level.PROBLEM
+                    )
+                )
+            }
+            ui.post { renderFindings(findings) }
+        }
+    }
+
+    private fun renderFindings(findings: List<Finding>) {
+        btnRun.isEnabled = true
         lastReport = Diagnostics.toPlainText(findings)
 
         results.removeAllViews()
@@ -357,15 +426,16 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun canInstallPackages(): Boolean =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.O || packageManager.canRequestPackageInstalls()
+
     /**
      * Android exige que el usuario autorice a esta app como origen de instalacion, y
      * despues confirme en el dialogo del sistema. Ninguna app puede saltarse eso sin
      * root; lo unico que se evita aqui es tener que buscar y abrir el archivo a mano.
      */
     private fun launchInstaller(apk: File) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
-            !packageManager.canRequestPackageInstalls()
-        ) {
+        if (!canInstallPackages()) {
             updateStatus.text = "Autoriza a AA Doctor a instalar apps y se reanudara sola."
             val intent = Intent(
                 Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
