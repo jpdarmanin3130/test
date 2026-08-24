@@ -1,6 +1,9 @@
 package com.jpd.aadoctor
 
 import android.Manifest
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -29,6 +32,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var results: LinearLayout
     private lateinit var btnRun: MaterialButton
     private lateinit var btnShare: MaterialButton
+    private lateinit var btnCopy: MaterialButton
     private lateinit var btnUpdate: MaterialButton
     private lateinit var updateStatus: TextView
     private var lastReport: String = ""
@@ -82,6 +86,8 @@ class MainActivity : AppCompatActivity() {
         btnRun = findViewById(R.id.btnRun)
         btnRun.setOnClickListener { ensurePermissionThenRun() }
         btnShare.setOnClickListener { shareReport() }
+        btnCopy = findViewById(R.id.btnCopy)
+        btnCopy.setOnClickListener { copyReport() }
 
         findViewById<MaterialButton>(R.id.btnBt).setOnClickListener {
             safeStart(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
@@ -134,6 +140,7 @@ class MainActivity : AppCompatActivity() {
     private fun runDiagnostics() {
         btnRun.isEnabled = false
         btnShare.isEnabled = false
+        btnCopy.isEnabled = false
         results.removeAllViews()
         results.addView(sectionHeader("Midiendo el estado del sistema..."))
 
@@ -188,6 +195,7 @@ class MainActivity : AppCompatActivity() {
 
         findings.forEach { results.addView(findingCard(it)) }
         btnShare.isEnabled = true
+        btnCopy.isEnabled = true
     }
 
     private fun sectionHeader(text: String): TextView = TextView(this).apply {
@@ -282,6 +290,8 @@ class MainActivity : AppCompatActivity() {
                 safeStart(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
             FixAction.OPEN_YTM_STORE -> openStore(Diagnostics.PKG_YTM)
             FixAction.OPEN_AA_APP -> openApp(Diagnostics.PKG_AA)
+            FixAction.OPEN_WA_DETAILS ->
+                openAppDetails(Diagnostics.whatsappPackage(this) ?: Diagnostics.PKG_WA)
         }
     }
 
@@ -342,6 +352,14 @@ class MainActivity : AppCompatActivity() {
         startActivity(Intent.createChooser(intent, "Compartir informe"))
     }
 
+    /** Copia el informe al portapapeles: mas comodo que compartir para pegarlo en un chat. */
+    private fun copyReport() {
+        if (lastReport.isBlank()) return
+        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        cm.setPrimaryClip(ClipData.newPlainText("AA Doctor - informe", lastReport))
+        Toast.makeText(this, "Informe copiado al portapapeles", Toast.LENGTH_SHORT).show()
+    }
+
     private fun openAppDetails(pkg: String) {
         val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
             data = Uri.fromParts("package", pkg, null)
@@ -385,9 +403,11 @@ class MainActivity : AppCompatActivity() {
                     }
                     is Updater.Check.Available -> {
                         val r = result.release
+                        val summary = Updater.changeSummary(r.notes)
                         updateStatus.text = "Hay una version nueva: ${r.tag} " +
                             "(${Updater.humanSize(r.sizeBytes)}).\n" +
-                            "Tienes la ${BuildConfig.VERSION_NAME}."
+                            "Tienes la ${BuildConfig.VERSION_NAME}." +
+                            (summary?.let { "\n\nNovedades:\n$it" } ?: "")
                         btnUpdate.text = "Descargar e instalar"
                         btnUpdate.setOnClickListener { downloadAndInstall(r) }
                     }

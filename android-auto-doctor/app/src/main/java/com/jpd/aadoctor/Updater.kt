@@ -34,7 +34,9 @@ object Updater {
         val versionCode: Int,
         val tag: String,
         val apkUrl: String,
-        val sizeBytes: Long
+        val sizeBytes: Long,
+        /** Cuerpo completo de las notas del release, en markdown. */
+        val notes: String
     )
 
     sealed class Check {
@@ -84,7 +86,8 @@ object Updater {
                         versionCode = version,
                         tag = tag,
                         apkUrl = asset.optString("browser_download_url"),
-                        sizeBytes = asset.optLong("size")
+                        sizeBytes = asset.optLong("size"),
+                        notes = json.optString("body")
                     )
                 }
             }
@@ -163,6 +166,25 @@ object Updater {
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
+    }
+
+    /**
+     * Extrae la seccion "Novedades" de las notas del release, para ensenarla antes de
+     * descargar. Devuelve null si el release no la trae (versiones viejas del workflow).
+     */
+    fun changeSummary(notes: String): String? {
+        val lines = notes.lines()
+        val start = lines.indexOfFirst { it.trim().startsWith("## Novedades") }
+        if (start < 0) return null
+        val out = StringBuilder()
+        for (i in start + 1 until lines.size) {
+            val line = lines[i]
+            if (line.trim().startsWith("## ")) break
+            out.appendLine(line)
+        }
+        val text = out.toString().trim()
+        if (text.isBlank()) return null
+        return if (text.length > 500) text.take(500).trimEnd() + "..." else text
     }
 
     fun humanSize(bytes: Long): String =

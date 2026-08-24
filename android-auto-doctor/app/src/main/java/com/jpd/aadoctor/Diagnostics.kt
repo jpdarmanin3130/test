@@ -26,6 +26,7 @@ enum class FixAction {
     OPEN_YTM_STORE,
     OPEN_AA_DETAILS,
     OPEN_AA_APP,
+    OPEN_WA_DETAILS,
     OPEN_BLUETOOTH,
     OPEN_SOUND_SETTINGS,
     OPEN_BATTERY_OPTIMIZATION
@@ -309,6 +310,29 @@ object Diagnostics {
         val v = info.versionName ?: "desconocida"
         f += Finding("Android Auto instalada", "Version $v", Level.INFO)
 
+        f += if (isBatteryExempt(ctx, PKG_AA)) {
+            Finding(
+                "Optimizacion de bateria (Android Auto)",
+                "Android Auto esta exenta (Sin restricciones). Correcto.",
+                Level.OK
+            )
+        } else {
+            Finding(
+                "Android Auto con optimizacion de bateria activa",
+                "Android Auto NO esta exenta de la optimizacion de bateria.\n\n" +
+                    "En el modo inalambrico la sesion vive en un servicio en segundo plano del " +
+                    "telefono: si la suspension profunda lo mata, la conexion con el auto se cae " +
+                    "o directamente no se establece.",
+                Level.WARN,
+                fix = "1. Pulsa el boton de abajo para abrir la ficha de Android Auto.\n" +
+                    "2. Entra en 'Bateria' y elige 'Sin restricciones'.\n" +
+                    "3. Comprueba tambien que no este en 'Apps en suspension profunda' " +
+                    "(Ajustes -> Bateria -> Limites de uso en segundo plano).",
+                action = FixAction.OPEN_AA_DETAILS,
+                actionLabel = "Abrir ficha de Android Auto"
+            )
+        }
+
         val parts = v.split(".")
         val major = parts.getOrNull(0)?.toIntOrNull()
         val minor = parts.getOrNull(1)?.toIntOrNull()
@@ -567,7 +591,7 @@ object Diagnostics {
     private fun whatsappChecks(ctx: Context): List<Finding> {
         val f = mutableListOf<Finding>()
         val pm = ctx.packageManager
-        val pkg = listOf(PKG_WA, PKG_WAB).firstOrNull { isInstalled(pm, it) }
+        val pkg = whatsappPackage(ctx)
 
         if (pkg == null) {
             f += Finding("WhatsApp: no detectada", "No encuentro WhatsApp en este perfil.", Level.WARN)
@@ -576,6 +600,30 @@ object Diagnostics {
 
         val info = try { pm.getPackageInfo(pkg, 0) } catch (_: Exception) { null }
         f += Finding("WhatsApp instalada", "Version ${info?.versionName ?: "desconocida"}  ($pkg)", Level.INFO)
+
+        f += if (isBatteryExempt(ctx, pkg)) {
+            Finding(
+                "Optimizacion de bateria (WhatsApp)",
+                "WhatsApp esta exenta (Sin restricciones). Correcto.",
+                Level.OK
+            )
+        } else {
+            Finding(
+                "WhatsApp con optimizacion de bateria activa",
+                "WhatsApp NO esta exenta de la optimizacion de bateria.\n\n" +
+                    "La ruta que funciona en el auto — tocar la notificacion o pedirle al " +
+                    "asistente que lea los mensajes — depende de que las notificaciones lleguen " +
+                    "al momento. Con suspension profunda llegan tarde o no llegan mientras " +
+                    "conduces.",
+                Level.WARN,
+                fix = "1. Pulsa el boton de abajo para abrir la ficha de WhatsApp.\n" +
+                    "2. Entra en 'Bateria' y elige 'Sin restricciones'.\n" +
+                    "3. Sacala de 'Apps en suspension profunda' si esta ahi " +
+                    "(Ajustes -> Bateria -> Limites de uso en segundo plano).",
+                action = FixAction.OPEN_WA_DETAILS,
+                actionLabel = "Abrir ficha de WhatsApp"
+            )
+        }
 
         f += Finding(
             "Por que WhatsApp no suena por el auto",
@@ -609,6 +657,10 @@ object Diagnostics {
     } catch (_: Exception) {
         emptyList()
     }
+
+    /** El WhatsApp instalado en este perfil: el normal, el Business, o ninguno. */
+    fun whatsappPackage(ctx: Context): String? =
+        listOf(PKG_WA, PKG_WAB).firstOrNull { isInstalled(ctx.packageManager, it) }
 
     private fun isInstalled(pm: PackageManager, pkg: String): Boolean = try {
         pm.getPackageInfo(pkg, 0); true
