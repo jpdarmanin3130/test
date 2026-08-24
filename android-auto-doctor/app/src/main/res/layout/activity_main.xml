@@ -1,8 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
+    android:clipToPadding="false"
     android:fillViewport="true">
 
     <LinearLayout
@@ -37,7 +39,7 @@
                 android:layout_height="wrap_content"
                 android:padding="14dp"
                 android:textSize="13sp"
-                android:text="Esta app SOLO LEE el estado del sistema. No cambia ningun ajuste, no se conecta a internet y no envia nada a ninguna parte.\n\nAndroid no permite que una app de terceros toque la configuracion de Android Auto, los perfiles Bluetooth ni el audio de otra app. Por eso ningun APK puede arreglar esto solo.\n\nLo que si hace: identificar la causa exacta y llevarte, paso a paso y con un boton por pantalla, hasta dejarla arreglada. Tu das el ultimo toque." />
+                android:text="Esta app SOLO LEE el estado del sistema y no cambia ningun ajuste. El diagnostico se calcula entero en el telefono y no se envia a ninguna parte: la unica conexion que abre es la del boton 'Buscar actualizacion', contra GitHub.\n\nAndroid no permite que una app de terceros toque la configuracion de Android Auto, los perfiles Bluetooth ni el audio de otra app. Por eso ningun APK puede arreglar esto solo.\n\nLo que si hace: identificar la causa exacta y llevarte, paso a paso y con un boton por pantalla, hasta dejarla arreglada. Tu das el ultimo toque." />
         </com.google.android.material.card.MaterialCardView>
 
         <com.google.android.material.card.MaterialCardView
@@ -101,6 +103,15 @@
             android:layout_marginTop="8dp"
             android:enabled="false"
             android:text="Compartir informe" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnCopy"
+            style="@style/Widget.Material3.Button.OutlinedButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:enabled="false"
+            android:text="Copiar informe" />
 
         <TextView
             android:layout_width="match_parent"

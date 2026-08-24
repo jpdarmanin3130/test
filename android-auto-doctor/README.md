@@ -9,8 +9,9 @@ S23+ conectado a un Hyundai Venue SEL 2023 (Android Auto inalambrico):
 
 ## Que hace y que NO hace
 
-Esta app es de **solo lectura**. No modifica ningun ajuste del sistema, no declara
-permiso de INTERNET y no envia datos a ninguna parte.
+Esta app es de **solo lectura**. No modifica ningun ajuste del sistema y el diagnostico
+se calcula entero en el dispositivo: nunca se transmite. Desde la v5 si declara permiso
+de INTERNET, y lo usa exclusivamente el actualizador — ver **Permisos** mas abajo.
 
 Eso no es una decision de diseno conservadora: es que Android **no permite** que una
 app de terceros, en un telefono sin root, haga ninguna de estas cosas:
@@ -43,9 +44,10 @@ senalar cual de las causas posibles es la que aplica.
   bug de notas de voz.
 
 **Ruta de audio**
-- Enumeracion en vivo de las salidas activas: distingue **A2DP** (multimedia) de
-  **SCO** (llamadas). Ejecutado dentro del auto, esto prueba empiricamente si existe
-  o no una ruta para el audio de WhatsApp.
+- Enumeracion en vivo de las salidas activas: distingue las rutas multimedia
+  (**A2DP** y **LE Audio**) de **SCO** (solo llamadas). Ejecutado dentro del auto, esto
+  prueba empiricamente si existe o no una ruta para el audio de WhatsApp. Contar solo
+  el A2DP daba un falso "sin Bluetooth" en los equipos que van por LE Audio.
 - Estado de los perfiles Bluetooth y equipos emparejados.
 - Volumen por canal (detecta el multimedia en cero).
 - Modo de audio: `MODE_IN_COMMUNICATION` delata el enrutamiento al auricular por

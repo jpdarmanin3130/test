@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - "claude/android-auto-youtube-whatsapp-0mpiec"
+      - "claude/suno-autoplay-youtube-music-qbdnwm"
   workflow_dispatch:
 
 permissions:
@@ -63,8 +64,19 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="aa-doctor-v${{ github.run_number }}"
-          cat > notes.md <<'NOTES'
+          # Seccion de novedades a partir del commit que se esta construyendo, para que
+          # cada release diga que cambio (antes todas las paginas eran identicas) y para
+          # que el actualizador de la app pueda ensenarlo antes de descargar.
+          cat > notes.md <<HEADER
           APK de diagnostico para Android Auto / YouTube Music / ruta de audio.
+
+          ## Novedades en esta version
+
+          **$(git log -1 --pretty=%s)**
+
+          $(git log -1 --pretty=%b | sed -e '/^Co-Authored-By:/d' -e '/^Claude-Session:/d')
+          HEADER
+          cat >> notes.md <<'NOTES'
 
           ## Instalacion
           1. **Si tienes instalada la v1, v2 o v3, desinstalalas primero.** Aquellas se
